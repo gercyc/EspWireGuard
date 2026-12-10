@@ -1,0 +1,2 @@
+# Scripts e configs rodam no Linux da VPS: sempre LF (autocrlf quebraria os .sh).
+* text=auto eol=lf

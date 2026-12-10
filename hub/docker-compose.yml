@@ -1,0 +1,44 @@
+# esp-gateway — peer NetBird dedicado + hub WireGuard (wg-iot) para ESPs.
+# Na VPS: /opt/esp-gateway. Ver README.md.
+#
+# Portas publicadas pelo Docker CONTORNAM o UFW (regras DNAT antes do UFW).
+# O controle real e a allow-list do container (esp-gw-firewall.sh) e o fato
+# de o WireGuard nao responder a pacotes nao autenticados.
+name: esp-gateway
+
+services:
+  esp-gateway:
+    build: .
+    image: esp-gateway:0.84.1
+    container_name: esp-gateway
+    hostname: esp-gateway
+    restart: unless-stopped
+    cap_add: [NET_ADMIN, SYS_ADMIN, SYS_RESOURCE]
+    devices: [/dev/net/tun]
+    sysctls:
+      net.ipv4.ip_forward: "1"
+    environment:
+      # Necessaria so no primeiro registro. Depois, apague do .env e recrie
+      # (a identidade fica no volume esp_gateway_nb).
+      NB_SETUP_KEY: ${NB_SETUP_KEY:-}
+      NB_MANAGEMENT_URL: ${NB_MANAGEMENT_URL:?defina NB_MANAGEMENT_URL no .env}
+      NB_HOSTNAME: esp-gateway
+      # 51820 e do vps-exit (NetBird do host); aqui o NetBird usa 51822.
+      NB_WIREGUARD_PORT: "51822"
+      NB_LOG_LEVEL: info
+      NB_LOG_FILE: console
+    ports:
+      - "51821:51821/udp" # wg-iot (ESPs)
+      - "51822:51822/udp" # WireGuard do NetBird (P2P)
+    volumes:
+      - esp_gateway_nb:/var/lib/netbird
+      - ./wg-iot:/etc/wireguard
+    mem_limit: 160m
+    networks: [esp-gw-net]
+
+networks:
+  esp-gw-net:
+    driver: bridge
+
+volumes:
+  esp_gateway_nb:

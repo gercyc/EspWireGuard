@@ -1,0 +1,25 @@
+# /opt/esp-gateway/wg-iot/allowlist.txt — fronteira de seguranca dos ESPs.
+# Depois de editar: docker exec esp-gateway esp-gw-firewall.sh reload
+# (linha invalida = recusado antes de mudar qualquer regra)
+#
+#   tcp|udp <ip[/mask]> <porta>   ESP -> destino (NetBird ou internet, conforme a rota)
+#   dns <ip>                      ESP -> DNS fixo (udp/tcp 53) via internet
+#   ntp <ip>                      ESP -> NTP (udp 123) via internet
+#   admin <ip>                    peer NetBird que pode abrir a pagina do ESP (tcp/80)
+#
+# Tudo o que nao estiver aqui e descartado (inclusive ESP <-> ESP).
+# Os IPs 100.64.x.x abaixo sao EXEMPLOS: troque pelos da sua rede NetBird.
+
+# broker MQTT (IP NetBird do servidor onde ele roda)
+tcp 100.64.0.10 1883
+
+# dnsServer padrao do firmware EspWireGuard
+dns 1.1.1.1
+
+# time.cloudflare.com (ntpServer padrao do firmware)
+ntp 162.159.200.1
+ntp 162.159.200.123
+
+# IPs NetBird dos seus dispositivos de administracao (grupo iot-admins)
+admin 100.64.0.21
+admin 100.64.0.22

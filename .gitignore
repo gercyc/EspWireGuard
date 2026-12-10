@@ -1,0 +1,11 @@
+.pio/
+.vscode/
+*.bin
+
+# Segredos locais: seeds de primeiro boot (Wi-Fi, PSK do WG) e token do NetBird.
+include/secrets.h
+.netbird.env
+
+# Credenciais locais (senha da pagina, AP de resgate)
+credentials.local.md
+*.local.md

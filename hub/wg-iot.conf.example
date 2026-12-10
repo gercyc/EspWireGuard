@@ -1,0 +1,17 @@
+# /opt/esp-gateway/wg-iot/wg-iot.conf (chmod 600, FORA do git)
+# Montado pelo bootstrap do README; peers entram pelo add-peer.sh.
+[Interface]
+Address = 10.99.0.1/24
+ListenPort = 51821
+MTU = 1280
+PrivateKey = <conteudo de /etc/wireguard/hub.key>
+PostUp = /usr/local/bin/esp-gw-firewall.sh up
+PostDown = /usr/local/bin/esp-gw-firewall.sh down
+
+# Exemplo do bloco que o add-peer.sh acrescenta (um por ESP):
+#
+# # espwg-0922aa 2026-12-10
+# [Peer]
+# PublicKey = <publica do ESP>
+# PresharedKey = <wg genpsk>
+# AllowedIPs = 10.99.0.2/32

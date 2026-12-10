@@ -1,0 +1,2 @@
+# Scripts rodam no bash do WSL/Linux: sempre LF.
+*.sh text eol=lf
