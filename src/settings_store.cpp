@@ -43,10 +43,16 @@ constexpr unsigned kMaxCredLen = 64;
 const char *const kStrFields[] = {
     "wifiSsid", "wifiPass", "hostname",   "adminPass", "ntpServer",     "dnsServer",
     "wgAddress", "wgPeerPublicKey", "wgPresharedKey", "wgEndpoint", "mqttHost",
-    "mqttUser", "mqttPass", "mqttBaseTopic"};
-const char *const kBoolFields[] = {"wgEnabled", "allowRemoteNetChanges", "wifiPassClear",
+    "mqttUser", "mqttPass", "mqttBaseTopic", "bridgeAllowFrom"};
+const char *const kBoolFields[] = {"wgEnabled", "allowRemoteNetChanges", "bridgeEnabled", "wifiPassClear",
                                    "mqttPassClear", "wgPresharedKeyClear", "adminPassClear"};
-const char *const kIntFields[] = {"wgPort", "wgKeepalive", "mqttPort", "telemetryIntervalS"};
+const char *const kIntFields[] = {"wgPort", "wgKeepalive", "mqttPort", "telemetryIntervalS",
+                                  "bridgePort"};
+
+bool isValidAllowFrom(const String &v) {
+  uint32_t net = 0, mask = 0;
+  return v.isEmpty() || validation::parseCidr(v.c_str(), net, mask);
+}
 
 bool checkTypes(JsonObjectConst in, String &err) {
   for (const char *k : kStrFields)
@@ -133,6 +139,9 @@ void readFrom(JsonObjectConst d, Settings &s) {
   s.mqttBaseTopic = d["mqttBaseTopic"] | s.mqttBaseTopic.c_str();
   s.telemetryIntervalS = d["telemetryIntervalS"] | s.telemetryIntervalS;
   s.allowRemoteNetChanges = d["allowRemoteNetChanges"] | false;
+  s.bridgeEnabled = d["bridgeEnabled"] | false;
+  s.bridgePort = d["bridgePort"] | s.bridgePort;
+  s.bridgeAllowFrom = d["bridgeAllowFrom"] | "";
 }
 
 void writeTo(const Settings &s, JsonObject d) {
@@ -158,6 +167,9 @@ void writeTo(const Settings &s, JsonObject d) {
   d["mqttBaseTopic"] = s.mqttBaseTopic;
   d["telemetryIntervalS"] = s.telemetryIntervalS;
   d["allowRemoteNetChanges"] = s.allowRemoteNetChanges;
+  d["bridgeEnabled"] = s.bridgeEnabled;
+  d["bridgePort"] = s.bridgePort;
+  d["bridgeAllowFrom"] = s.bridgeAllowFrom;
 }
 
 // Garante os campos que nunca podem faltar. Retorna true se mudou algo.
@@ -200,6 +212,14 @@ bool fillRequired(Settings &s) {
       def.wgEndpoint, "wgEndpoint");
   fix(!validation::isValidPort(s.wgPort), s.wgPort, def.wgPort, "wgPort");
   fix(s.wgKeepalive > kMaxKeepaliveS, s.wgKeepalive, def.wgKeepalive, "wgKeepalive");
+  fix(!validation::isValidBridgePort(s.bridgePort), s.bridgePort, def.bridgePort, "bridgePort");
+  fix(!isValidAllowFrom(s.bridgeAllowFrom), s.bridgeAllowFrom, def.bridgeAllowFrom,
+      "bridgeAllowFrom");
+  if (s.bridgeEnabled && s.mqttHost.isEmpty()) {
+    Serial.println(F("[store] bridge sem broker na flash: bridge desligado"));
+    s.bridgeEnabled = false;
+    changed = true;
+  }
   if (s.wgEnabled && !wgConfigComplete(s)) {
     Serial.println(F("[store] config WG incompleta na flash: tunel desabilitado"));
     s.wgEnabled = false;
@@ -310,6 +330,9 @@ void toJson(const Settings &s, JsonObject out) {
   out["mqttBaseTopic"] = s.mqttBaseTopic;
   out["telemetryIntervalS"] = s.telemetryIntervalS;
   out["allowRemoteNetChanges"] = s.allowRemoteNetChanges;
+  out["bridgeEnabled"] = s.bridgeEnabled;
+  out["bridgePort"] = s.bridgePort;
+  out["bridgeAllowFrom"] = s.bridgeAllowFrom;
 }
 
 bool fromJson(JsonObjectConst in, const Settings &base, Settings &out, String &err) {
@@ -332,6 +355,8 @@ bool fromJson(JsonObjectConst in, const Settings &base, Settings &out, String &e
   s.mqttBaseTopic = pickStr(in, "mqttBaseTopic", base.mqttBaseTopic);
   s.wgEnabled = in["wgEnabled"] | base.wgEnabled;
   s.allowRemoteNetChanges = in["allowRemoteNetChanges"] | base.allowRemoteNetChanges;
+  s.bridgeEnabled = in["bridgeEnabled"] | base.bridgeEnabled;
+  s.bridgeAllowFrom = pickStr(in, "bridgeAllowFrom", base.bridgeAllowFrom);
 
   s.wifiPass = pickSecret(in, "wifiPass", "wifiPassClear", base.wifiPass);
   s.mqttPass = pickSecret(in, "mqttPass", "mqttPassClear", base.mqttPass);
@@ -346,6 +371,7 @@ bool fromJson(JsonObjectConst in, const Settings &base, Settings &out, String &e
   const long keepalive = in["wgKeepalive"] | long(base.wgKeepalive);
   const long mqttPort = in["mqttPort"] | long(base.mqttPort);
   const long interval = in["telemetryIntervalS"] | long(base.telemetryIntervalS);
+  const long bridgePort = in["bridgePort"] | long(base.bridgePort);
   uint32_t ip = 0;
 
   if (!validation::isPrintable(s.wifiSsid.c_str(), 32)) err = "SSID: ate 32 caracteres imprimiveis";
@@ -381,12 +407,19 @@ bool fromJson(JsonObjectConst in, const Settings &base, Settings &out, String &e
     err = "topico base: use letras, numeros, _ ou - (ate 32)";
   else if (interval < kMinTelemetryS || interval > kMaxTelemetryS)
     err = "intervalo de telemetria: 10 a 3600 s";
+  else if (!validation::isValidBridgePort(bridgePort))
+    err = "porta do bridge: 1 a 65535, exceto 80 e 8266";
+  else if (!isValidAllowFrom(s.bridgeAllowFrom))
+    err = "origem do bridge: IP ou faixa a.b.c.d/n (vazio = subnet do Wi-Fi)";
+  else if (s.bridgeEnabled && s.mqttHost.isEmpty())
+    err = "para ligar o bridge: configure o broker MQTT";
   if (!err.isEmpty()) return false;
 
   s.wgPort = uint16_t(wgPort);
   s.wgKeepalive = uint16_t(keepalive);
   s.mqttPort = uint16_t(mqttPort);
   s.telemetryIntervalS = uint16_t(interval);
+  s.bridgePort = uint16_t(bridgePort);
   out = s;
   return true;
 }

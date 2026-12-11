@@ -5,6 +5,7 @@
 #include <Updater.h>
 #include <WiFiUdp.h>
 
+#include "mqtt_bridge.h"
 #include "mqtt_publisher.h"
 #include "ota.h"
 #include "time_sync.h"
@@ -240,6 +241,7 @@ void handleStatus() {
   wifi_manager::toJson(doc["wifi"].to<JsonObject>());
   wg_tunnel::toJson(doc["wg"].to<JsonObject>());
   mqtt_publisher::toJson(doc["mqtt"].to<JsonObject>());
+  mqtt_bridge::toJson(doc["bridge"].to<JsonObject>());
   sendJson(200, doc);
 }
 

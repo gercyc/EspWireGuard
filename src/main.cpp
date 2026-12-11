@@ -1,8 +1,8 @@
 /* ==== main.cpp — EspWireGuard: setup/loop ====
  *
  * Settings em LittleFS, identidade WireGuard do device, Wi-Fi com AP de
- * resgate, NTP e o tunel ate o hub (wg_tunnel). O MQTT (fase 5) e a
- * pagina/OTA (fase 6) entram nos proximos passos do plano.
+ * resgate, NTP, o tunel ate o hub (wg_tunnel), telemetria MQTT, bridge MQTT
+ * da LAN para o broker (mqtt_bridge), pagina e OTA.
  *
  * Comandos seriais de diagnostico (sem segredos):
  *   s = status   k = chave publica   t = TCP ate o broker e a LAN   n = DNS sem cache
@@ -15,6 +15,7 @@
 #include <lwip/dns.h>
 #include <time.h>
 
+#include "mqtt_bridge.h"
 #include "mqtt_publisher.h"
 #include "ota.h"
 #include "settings_store.h"
@@ -65,6 +66,15 @@ void printStatus() {
                 m["connected"].as<bool>() ? "conectado" : "--", cfg.mqttHost.c_str(), cfg.mqttPort,
                 m["connects"].as<unsigned long>(), m["published"].as<unsigned long>(),
                 m["failed"].as<unsigned long>(), m["stateTopic"].as<const char *>());
+  JsonDocument b;
+  mqtt_bridge::toJson(b.to<JsonObject>());
+  Serial.printf("[status] bridge %s porta %u sessoes %u/%u aceitas %lu recusadas %lu (%s) "
+                "bytes up %lu down %lu\n",
+                b["enabled"].as<bool>() ? "ligado" : "desligado", b["port"].as<unsigned>(),
+                b["active"].as<unsigned>(), b["max"].as<unsigned>(),
+                b["accepted"].as<unsigned long>(), b["rejected"].as<unsigned long>(),
+                b["lastReject"].as<const char *>(), b["bytesUp"].as<unsigned long>(),
+                b["bytesDown"].as<unsigned long>());
 }
 
 void probeBroker() {
@@ -198,6 +208,7 @@ void setup() {
   time_sync::begin(cfg.ntpServer);
   wg_tunnel::begin(cfg);
   mqtt_publisher::begin(cfg);
+  mqtt_bridge::begin(cfg);
   web_api::begin(cfg);
   ota::begin(cfg);
 }
@@ -206,6 +217,7 @@ void loop() {
   wifi_manager::loop();
   wg_tunnel::loop();
   mqtt_publisher::loop();
+  mqtt_bridge::loop();
   web_api::loop();
   ota::loop();
   handleSerial();

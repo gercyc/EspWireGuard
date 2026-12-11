@@ -7,7 +7,8 @@ mas só para os destinos de uma allow-list.
 
 Serve de base para firmwares que precisam alcançar serviços de casa a
 partir de outro lugar. O que já vem pronto: telemetria MQTT com discovery do
-Home Assistant, página web de configuração e OTA.
+Home Assistant, bridge MQTT da LAN para o broker, página web de configuração e
+OTA.
 
 - Hub (VPS): [`hub/`](hub/README.md): container `esp-gateway` (NetBird + WireGuard + allow-list em nftables), com os scripts de cadastro de ESPs
 - Provisionar/revogar um ESP: [`docs/runbooks/provisionar-esp.md`](docs/runbooks/provisionar-esp.md)
@@ -74,7 +75,7 @@ desenvolvimento): valem só quando ainda não existe `settings.json`.
 ### Testes
 
 ```bash
-wsl -d Ubuntu -- bash scripts/test-native-wsl.sh   # lógica pura (validation), 12 testes
+wsl -d Ubuntu -- bash scripts/test-native-wsl.sh   # lógica pura (validation), 15 testes
 ```
 
 Este PC não tem GCC para Windows: o script usa o `g++` do WSL e o Unity que
@@ -145,6 +146,47 @@ O "túnel ativo" é a própria availability: o estado só é publicado pelo
 túnel. O factory reset apaga o discovery, e a troca do tópico base apaga os
 retidos antigos.
 
+### Bridge MQTT (LAN → broker)
+
+Com `bridgeEnabled`, o ESP escuta em `bridgePort` (padrão 1883) e funciona
+como **proxy TCP transparente**. Cada dispositivo da LAN que conecta nele
+ganha uma conexão própria até o broker configurado (`mqttHost:mqttPort`),
+pelo túnel, e os bytes passam sem que o ESP interprete o MQTT.
+
+- QoS, retain, LWT e assinaturas funcionam nos dois sentidos, então os
+  comandos do Home Assistant chegam aos dispositivos.
+- Cada dispositivo usa **o próprio usuário e senha do broker**. O ESP não os
+  vê nem os guarda.
+- O hub não muda: o destino é o mesmo broker da allow-list. O broker vê todos
+  os clientes vindo do IP NetBird do hub.
+
+No dispositivo, configure como broker o IP do ESP na LAN e a porta do bridge.
+
+| Campo | |
+|---|---|
+| `bridgeEnabled` | liga o bridge (exige `mqttHost`) |
+| `bridgePort` | porta na LAN; não pode ser 80 (página) nem 8266 (ArduinoOTA) |
+| `bridgeAllowFrom` | IP ou faixa `a.b.c.d/n` que pode conectar; vazio = toda a subnet do Wi-Fi |
+
+Limites e comportamento:
+
+- **3 sessões simultâneas.** Cada uma são 2 conexões TCP, e o heap é
+  checado a cada aceite (bloco livre ≥ 12 KB). Acima disso a conexão é recusada
+  e o cliente tenta de novo sozinho.
+- Só aceita conexões que chegam pelo Wi-Fi (STA). AP de resgate e túnel ficam
+  de fora.
+- Sem túnel ativo, a conexão é recusada. Se o túnel cair, as sessões abertas
+  são derrubadas.
+- Um dispositivo que some sem fechar a conexão (desligado da tomada) libera
+  a vaga em ~90 s, pelo keepalive TCP. Sessão sem tráfego nenhum por 15 min
+  também é fechada.
+- Uma conexão nova por volta do loop. O connect até o broker tem timeout de
+  1,5 s, para não travar o túnel nem a página.
+- O tráfego entre o dispositivo e o ESP passa **em claro na LAN**. A partir
+  do ESP, vai cifrado pelo túnel.
+
+O estado aparece em `/api/status` (`bridge`), na página e no comando serial `s`.
+
 ## Segurança
 
 - **Página:**
@@ -200,6 +242,7 @@ src/
   time_sync.*         NTP com checagem de sanidade
   wg_tunnel.*         máquina de estados do túnel, DNS fixo
   mqtt_publisher.*    telemetria + discovery
+  mqtt_bridge.*       bridge MQTT: proxy TCP da LAN até o broker, pelo túnel
   web_api.* / web_page.h   API e página (14 KB, PROGMEM)
   ota.*               ArduinoOTA sob demanda
 ```

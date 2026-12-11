@@ -38,6 +38,11 @@ struct Settings {
   String mqttBaseTopic = "espwg";
   uint16_t telemetryIntervalS = 60;
 
+  // Bridge MQTT (mqtt_bridge.h): porta na LAN repassada ao broker acima.
+  bool bridgeEnabled = false;
+  uint16_t bridgePort = 1883;
+  String bridgeAllowFrom;  // CIDR/IP de origem; vazio = toda a subnet do Wi-Fi
+
   bool allowRemoteNetChanges = false;
 };
 

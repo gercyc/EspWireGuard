@@ -106,6 +106,39 @@ bool isPrintable(const char *s, unsigned maxLen) {
   return true;
 }
 
+bool parseCidr(const char *s, uint32_t &net, uint32_t &mask) {
+  if (s == nullptr) return false;
+  constexpr size_t kMaxLen = 18;  // "255.255.255.255/32"
+  const char *slash = std::strchr(s, '/');
+  const size_t ipLen = slash ? static_cast<size_t>(slash - s) : std::strlen(s);
+  if (ipLen == 0 || ipLen > kMaxLen) return false;
+  char ipBuf[kMaxLen + 1];
+  std::memcpy(ipBuf, s, ipLen);
+  ipBuf[ipLen] = '\0';
+  uint32_t ip = 0;
+  if (!parseIPv4(ipBuf, ip)) return false;
+  uint32_t bits = 32;
+  if (slash != nullptr) {
+    const char *p = slash + 1;
+    if (!isDigit(p[0]) || p[0] == '0') return false;  // vazio, /0 ou zero a esquerda
+    bits = 0;
+    for (int digits = 0; isDigit(*p); p++) {
+      if (++digits > 2) return false;
+      bits = bits * 10 + static_cast<uint32_t>(*p - '0');
+    }
+    if (*p != '\0' || bits > 32) return false;
+  }
+  mask = bits == 32 ? 0xFFFFFFFFu : ~(0xFFFFFFFFu >> bits);
+  net = ip & mask;
+  return true;
+}
+
+bool isValidBridgePort(long p) {
+  constexpr long kWebPort = 80;
+  constexpr long kOtaPort = 8266;
+  return isValidPort(p) && p != kWebPort && p != kOtaPort;
+}
+
 bool isValidTunnelAddress(const char *s) {
   uint32_t ip = 0;
   if (!parseIPv4(s, ip) || !ipInSubnet(ip, kTunnelNet, kTunnelMask)) return false;

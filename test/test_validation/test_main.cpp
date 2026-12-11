@@ -138,6 +138,49 @@ void test_printable() {
   TEST_ASSERT_FALSE(isPrintable(nullptr, 64));
 }
 
+// --- bridge MQTT ------------------------------------------------------------
+
+void test_parse_cidr_valid() {
+  uint32_t net = 0, mask = 0;
+  TEST_ASSERT_TRUE(parseCidr("192.168.1.0/24", net, mask));
+  TEST_ASSERT_EQUAL_HEX32(0xC0A80100u, net);
+  TEST_ASSERT_EQUAL_HEX32(0xFFFFFF00u, mask);
+  TEST_ASSERT_TRUE(parseCidr("192.168.1.77/24", net, mask));  // normaliza a rede
+  TEST_ASSERT_EQUAL_HEX32(0xC0A80100u, net);
+  TEST_ASSERT_TRUE(parseCidr("192.168.1.50", net, mask));  // IP sozinho = /32
+  TEST_ASSERT_EQUAL_HEX32(0xC0A80132u, net);
+  TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFFu, mask);
+  TEST_ASSERT_TRUE(parseCidr("10.0.0.0/8", net, mask));
+  TEST_ASSERT_EQUAL_HEX32(0xFF000000u, mask);
+  TEST_ASSERT_TRUE(parseCidr("192.168.1.8/30", net, mask));
+  TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFCu, mask);
+}
+
+void test_parse_cidr_invalid() {
+  uint32_t net = 0xDEADBEEF, mask = 0xDEADBEEF;
+  TEST_ASSERT_FALSE(parseCidr(nullptr, net, mask));
+  TEST_ASSERT_FALSE(parseCidr("", net, mask));
+  TEST_ASSERT_FALSE(parseCidr("192.168.1.0/", net, mask));
+  TEST_ASSERT_FALSE(parseCidr("192.168.1.0/33", net, mask));
+  TEST_ASSERT_FALSE(parseCidr("192.168.1.0/0", net, mask));  // /0 = tudo: use vazio
+  TEST_ASSERT_FALSE(parseCidr("192.168.1.0/024", net, mask));
+  TEST_ASSERT_FALSE(parseCidr("192.168.1.0/24x", net, mask));
+  TEST_ASSERT_FALSE(parseCidr("192.168.1/24", net, mask));
+  TEST_ASSERT_FALSE(parseCidr("/24", net, mask));
+  TEST_ASSERT_FALSE(parseCidr("192.168.1.0/2/4", net, mask));
+  TEST_ASSERT_EQUAL_HEX32(0xDEADBEEF, net);  // nao altera em erro
+  TEST_ASSERT_EQUAL_HEX32(0xDEADBEEF, mask);
+}
+
+void test_bridge_port() {
+  TEST_ASSERT_TRUE(isValidBridgePort(1883));
+  TEST_ASSERT_TRUE(isValidBridgePort(1884));
+  TEST_ASSERT_FALSE(isValidBridgePort(80));    // pagina
+  TEST_ASSERT_FALSE(isValidBridgePort(8266));  // ArduinoOTA
+  TEST_ASSERT_FALSE(isValidBridgePort(0));
+  TEST_ASSERT_FALSE(isValidBridgePort(65536));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_wg_key_accepts_real_keys);
@@ -152,5 +195,8 @@ int main() {
   RUN_TEST(test_port);
   RUN_TEST(test_host);
   RUN_TEST(test_printable);
+  RUN_TEST(test_parse_cidr_valid);
+  RUN_TEST(test_parse_cidr_invalid);
+  RUN_TEST(test_bridge_port);
   return UNITY_END();
 }

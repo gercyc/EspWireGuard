@@ -113,6 +113,11 @@ estão bloqueados aqui, porque um erro cortaria o acesso remoto. Use a LAN do ES
 <label>Tópico base<input name="mqttBaseTopic" maxlength="32"></label>
 <label>Intervalo (s)<input name="telemetryIntervalS" type="number" min="10" max="3600"></label>
 </div></fieldset>
+<fieldset><legend>Bridge MQTT (LAN → broker)</legend><div class="grid">
+<label class="check"><input type="checkbox" name="bridgeEnabled"> Bridge habilitado</label>
+<label>Porta na LAN<input name="bridgePort" type="number" min="1" max="65535"></label>
+<label>Origem permitida<input name="bridgeAllowFrom" maxlength="18" placeholder="vazio = subnet do Wi-Fi"></label>
+</div><p class="hint">Dispositivos da LAN apontam para o IP do ESP nesta porta, com o usuário e a senha que usariam no broker. O tráfego vai pelo túnel.</p></fieldset>
 <fieldset><legend>Sistema</legend><div class="grid">
 <label>Servidor NTP<input name="ntpServer" maxlength="64"></label>
 <label>Nova senha da página<input name="adminPass" type="password" minlength="8" maxlength="64" placeholder="(mantém a atual)"></label>
@@ -150,7 +155,7 @@ const rows=o=>Object.entries(o).map(([k,v])=>`<div class="row"><span>${esc(k)}</
 function ago(s){return s==null||s<0?'nunca':s<60?s+'s':s<3600?Math.floor(s/60)+'min':Math.floor(s/3600)+'h'}
 function upt(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return(d?d+'d ':'')+h+'h '+m+'m'}
 function render(d){
-  const w=d.wifi,g=d.wg,m=d.mqtt;viaTunnel=d.clientViaTunnel;
+  const w=d.wifi,g=d.wg,m=d.mqtt,b=d.bridge;viaTunnel=d.clientViaTunnel;
   $('#host').innerHTML=esc(d.hostname).replace(/^espwg/,'esp<span>wg</span>');
   const wgCls=g.state==='TUNNEL_UP'?'on':g.state==='TUNNEL_STALE'||g.state==='DISABLED'?'off':'mid';
   $('#chips').innerHTML=
@@ -158,10 +163,11 @@ function render(d){
     (w.apActive?`<span class="chip"><i class="dot mid"></i>AP ${esc(w.apName)}</span>`:'')+
     `<span class="chip"><i class="dot ${wgCls}"></i>${esc(g.state)}</span>`+
     `<span class="chip"><i class="dot ${m.connected?'on':'off'}"></i>MQTT</span>`+
+    (b.enabled?`<span class="chip"><i class="dot ${b.active?'on':'mid'}"></i>Bridge ${b.active}/${b.max}</span>`:'')+
     `<span class="chip">v${esc(d.fw)} · ${Math.round(d.heap/1024)} KB</span>`;
   $('#stWifi').innerHTML=rows({'Wi-Fi':w.connected?w.ssid:'—','IP':w.ip||'—','Gateway':w.gateway||'—','RSSI':w.rssi+' dBm','MAC':w.mac,'AP de resgate':w.apActive?w.apName+' ('+w.apIp+')':'desligado'});
   $('#stWg').innerHTML=rows({'Túnel':g.state,'Endereço':g.address||'—','Hub':g.endpoint+':'+g.port,'Último handshake':ago(g.handshakeAgeS),'Reconexões Wi-Fi':g.reconnects,'Tentativas do túnel':g.retries,'Erro':g.lastError||'—'});
-  $('#stSys').innerHTML=rows({'MQTT':m.connected?'conectado':'desconectado (state '+m.state+')','Tópico':m.stateTopic,'Publicados':m.published,'Relógio':d.clockOk?'ok':'aguardando NTP','Uptime':upt(d.uptimeS),'Heap':d.heap+' B (bloco '+d.maxBlock+')','Acesso':viaTunnel?'pelo túnel':'local'});
+  $('#stSys').innerHTML=rows({'MQTT':m.connected?'conectado':'desconectado (state '+m.state+')','Tópico':m.stateTopic,'Publicados':m.published,'Bridge':b.enabled?`porta ${b.port} · ${b.active}/${b.max} (${b.clients.join(', ')||'nenhum'}) · ${b.accepted} aceitas, ${b.rejected} recusadas${b.lastReject?' ('+b.lastReject+')':''}`:'desligado','Relógio':d.clockOk?'ok':'aguardando NTP','Uptime':upt(d.uptimeS),'Heap':d.heap+' B (bloco '+d.maxBlock+')','Acesso':viaTunnel?'pelo túnel':'local'});
   $('#pub').textContent=g.publicKey;
   $('#cmd').textContent=`./add-peer.sh ${d.hostname} ${g.publicKey} <N>`;
   $('#otaBtn').textContent=d.otaArmedS>0?'ArduinoOTA liberado ('+Math.ceil(d.otaArmedS/60)+' min)':'Liberar ArduinoOTA (10 min)';

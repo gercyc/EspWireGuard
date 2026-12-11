@@ -34,6 +34,14 @@ bool isValidTunnelAddress(const char *s);
 // ([A-Za-z0-9.-], 1..64, sem '.'/'-' nas pontas, sem '..').
 bool isValidHost(const char *s);
 
+// Faixa IPv4 "a.b.c.d/n" (n de 1 a 32) ou um IP sozinho (= /32). /0 e
+// recusado: "qualquer um" e o campo vazio. net sai normalizado (ip & mask).
+bool parseCidr(const char *s, uint32_t &net, uint32_t &mask);
+
+// Porta do bridge MQTT: valida e sem colidir com a pagina (80) nem com o
+// ArduinoOTA (8266).
+bool isValidBridgePort(long p);
+
 // Texto livre (usuario/senha): so caracteres imprimiveis ASCII, ate maxLen.
 bool isPrintable(const char *s, unsigned maxLen);
 
